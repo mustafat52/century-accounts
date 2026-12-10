@@ -37,30 +37,33 @@ function amountInWords(value: number): string {
   return `${rupeeText}${paiseText} Only`;
 }
 
-// Business name sits directly under the logo (which already carries the
-// tagline), then the address block. Used by every printed document.
+// Logo on the left, with the business name, address, email and GSTIN
+// beside it (not below it) so the header uses the width and leaves more
+// room for the items. Used by every printed document.
 const LOGO_WIDTH = 120;
 const BUSINESS_HEADER = (
-  <div style={{ width: LOGO_WIDTH + 40 }}>
-    <div
-      style={{
-        fontFamily: "'Fraunces', Georgia, serif",
-        fontWeight: 700,
-        fontSize: 15,
-        letterSpacing: '0.02em',
-        color: '#1a1a1a',
-        lineHeight: 1.2,
-        marginTop: 2,
-      }}
-    >
-      {BUSINESS.name}
-    </div>
-    <div style={{ fontSize: 10, color: '#666', marginTop: 4, lineHeight: 1.4 }}>
-      {BUSINESS.address}
-      <br />
-      {BUSINESS.email}
-      <br />
-      GSTIN: {BUSINESS.gstin}
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16, minWidth: 0 }}>
+    <img src={logoLight} alt="Century Glass Art" style={{ width: LOGO_WIDTH, height: 'auto', flexShrink: 0 }} />
+    <div style={{ minWidth: 0 }}>
+      <div
+        style={{
+          fontFamily: "'Fraunces', Georgia, serif",
+          fontWeight: 700,
+          fontSize: 15,
+          letterSpacing: '0.02em',
+          color: '#1a1a1a',
+          lineHeight: 1.2,
+        }}
+      >
+        {BUSINESS.name}
+      </div>
+      <div style={{ fontSize: 10, color: '#666', marginTop: 4, lineHeight: 1.4 }}>
+        {BUSINESS.address}
+        <br />
+        {BUSINESS.email}
+        <br />
+        GSTIN: {BUSINESS.gstin}
+      </div>
     </div>
   </div>
 );
@@ -142,10 +145,7 @@ export default function PrintableDocument() {
 
         <div className="receipt-page">
           <div className="receipt-head">
-            <div>
-              <img src={logoLight} alt="Century Glass Art" style={{ width: LOGO_WIDTH, height: 'auto', marginBottom: 4 }} />
-              {BUSINESS_HEADER}
-            </div>
+            {BUSINESS_HEADER}
             <div className="receipt-meta">
               <div style={{ fontSize: 14, fontWeight: 700, color: '#1a1a1a' }}>PURCHASE BILL</div>
               <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>GST purchase register record</div>
@@ -291,10 +291,7 @@ export default function PrintableDocument() {
 
         <div className="receipt-page">
           <div className="receipt-head">
-            <div>
-              <img src={logoLight} alt="Century Glass Art" style={{ width: LOGO_WIDTH, height: 'auto', marginBottom: 4 }} />
-              {BUSINESS_HEADER}
-            </div>
+            {BUSINESS_HEADER}
             <div className="receipt-meta">
               <div style={{ fontSize: 15, fontWeight: 700, color: '#1a1a1a' }}>PURCHASE SLIP</div>
               <div style={{ marginTop: 6 }}>{slip.dcNo}</div>
@@ -406,10 +403,7 @@ export default function PrintableDocument() {
 
         <div className="receipt-page">
           <div className="receipt-head">
-            <div>
-              <img src={logoLight} alt="Century Glass Art" style={{ width: LOGO_WIDTH, height: 'auto', marginBottom: 4 }} />
-              {BUSINESS_HEADER}
-            </div>
+            {BUSINESS_HEADER}
             <div className="receipt-meta">
               <div style={{ fontSize: 14, fontWeight: 700, color: '#1a1a1a' }}>PAYMENT LEDGER</div>
               <div style={{ marginTop: 6 }}>{quotation.id}</div>
@@ -552,10 +546,7 @@ export default function PrintableDocument() {
 
       <div className="receipt-page">
         <div className="receipt-head">
-          <div>
-            <img src={logoLight} alt="Century Glass Art" style={{ width: LOGO_WIDTH, height: 'auto', marginBottom: 4 }} />
-            {BUSINESS_HEADER}
-          </div>
+          {BUSINESS_HEADER}
           <div className="receipt-meta">
             <div style={{ fontSize: 14, fontWeight: 700, color: '#1a1a1a' }}>
               {isInvoice ? (doc.gst > 0 ? 'TAX INVOICE' : 'INVOICE') : 'QUOTATION'}

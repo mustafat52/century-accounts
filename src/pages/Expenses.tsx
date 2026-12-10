@@ -5,6 +5,7 @@ import StatCard from '../components/StatCard';
 import ExpenseModal from '../components/ExpenseModal';
 import WorkerModal from '../components/WorkerModal';
 import ConfirmDialog from '../components/ConfirmDialog';
+import SalarySlipModal from '../components/SalarySlipModal';
 import { useApp } from '../context/AppContext';
 import { formatINR, todayLocal } from '../utils/format';
 import { exportAllExpenses, exportExpenseCloseReport, exportWorkerLedger, exportAllWorkersLedger } from '../utils/exportLedger';
@@ -19,8 +20,9 @@ const CATEGORY_LABEL: Record<string, string> = { 'Payslips & Wages': 'Staff adva
 const categoryLabel = (e: Pick<Expense, 'category' | 'customCategory'>) =>
   e.category === 'Other' ? e.customCategory || 'Other' : CATEGORY_LABEL[e.category] ?? e.category;
 
-function monthLabel(): string {
-  return new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+function monthLabel(key?: string): string {
+  const d = key ? new Date(`${key}-01T00:00:00`) : new Date();
+  return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 }
 
 // 'YYYY-MM' -> 'November 2026'
@@ -33,7 +35,7 @@ function monthKeyLabel(key: string): string {
 // (each advance with a Delete). Salaries are NOT kept in the system — the
 // owner works those out by hand — so nothing here shows, calculates or
 // records salary.
-function WorkerDetailModal({ worker, onClose }: { worker: Worker | null; onClose: () => void }) {
+function WorkerDetailModal({ worker, month, onClose }: { worker: Worker | null; month: string; onClose: () => void }) {
   const { workerAdvances, logWorkerAdvance, deleteWorkerAdvance, openEditWorkerModal } = useApp();
 
   const [amount, setAmount] = useState('');
@@ -63,6 +65,7 @@ function WorkerDetailModal({ worker, onClose }: { worker: Worker | null; onClose
     g.total += a.amount;
   });
   const allTimeTotal = advances.reduce((sum, a) => sum + a.amount, 0);
+  const monthTotal = advances.filter((a) => a.date.slice(0, 7) === month).reduce((sum, a) => sum + a.amount, 0);
 
   const amountNum = parseFloat(amount) || 0;
   const thisMonth = todayLocal().slice(0, 7);
@@ -98,7 +101,7 @@ function WorkerDetailModal({ worker, onClose }: { worker: Worker | null; onClose
 
         <div className="modal-body">
           <div className="stat-grid">
-            <StatCard label={`Advances taken — ${monthLabel()}`} value={formatINR(worker.advancesThisMonth)} />
+            <StatCard label={`Advances taken — ${monthLabel(month)}`} value={formatINR(monthTotal)} />
             <StatCard label="All advances taken (total)" value={formatINR(allTimeTotal)} />
           </div>
 
@@ -195,8 +198,8 @@ function WorkerDetailModal({ worker, onClose }: { worker: Worker | null; onClose
           >
             Edit Name
           </button>
-          <button className="btn btn-primary" onClick={() => exportWorkerLedger(worker, workerAdvances)}>
-            Export (Excel)
+          <button className="btn btn-primary" onClick={() => exportWorkerLedger(worker, workerAdvances, month)}>
+            Export {monthLabel(month)} (Excel)
           </button>
         </div>
       </div>
@@ -246,6 +249,9 @@ export default function Expenses() {
   const [deleting, setDeleting] = useState(false);
   // Which calendar month the Excel report covers (defaults to this month).
   const [reportMonth, setReportMonth] = useState(todayLocal().slice(0, 7));
+  // Which month the Staff advances tab shows and exports (defaults to this month).
+  const [advMonth, setAdvMonth] = useState(todayLocal().slice(0, 7));
+  const [slipWorker, setSlipWorker] = useState<Worker | null>(null);
   const [workerDeleteTarget, setWorkerDeleteTarget] = useState<Worker | null>(null);
   const [deletingWorker, setDeletingWorker] = useState(false);
 
@@ -291,7 +297,16 @@ export default function Expenses() {
   }, [expenses]);
 
   const totalGeneral = expenses.reduce((sum, e) => sum + e.amount, 0);
-  const totalAdvances = workers.reduce((sum, w) => sum + w.advancesThisMonth, 0);
+  // Advances for the month picked on the Staff advances tab, per worker.
+  const advancesByWorker = useMemo(() => {
+    const map = new Map<string, number>();
+    workerAdvances.forEach((a) => {
+      if (a.date.slice(0, 7) !== advMonth) return;
+      map.set(a.workerId, (map.get(a.workerId) ?? 0) + a.amount);
+    });
+    return map;
+  }, [workerAdvances, advMonth]);
+  const totalAdvances = workers.reduce((sum, w) => sum + (advancesByWorker.get(w.id) ?? 0), 0);
 
   // Which expense rows are really a worker's advance (so the delete warning
   // can say so).
@@ -370,7 +385,7 @@ export default function Expenses() {
       <div className="view-body">
         <div className="stat-grid">
           <StatCard label="Expenses so far" value={formatINR(totalGeneral)} delta={`${expenses.length} open entr${expenses.length === 1 ? 'y' : 'ies'}`} />
-          <StatCard label={`Staff advances — ${monthLabel()}`} value={formatINR(totalAdvances)} />
+          <StatCard label={`Staff advances — ${monthLabel(advMonth)}`} value={formatINR(totalAdvances)} />
         </div>
 
         <div className="chip-row">
@@ -547,10 +562,21 @@ export default function Expenses() {
         {tab === 'advances' && (
           <div className="panel">
             <div className="panel-head">
-              <h3>Staff advances — {monthLabel()}</h3>
+              <h3>Staff advances — {monthLabel(advMonth)}</h3>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button className="btn btn-ghost btn-small" onClick={() => exportAllWorkersLedger(workers, workerAdvances)}>
-                  Export All (Excel)
+                <input
+                  type="month"
+                  value={advMonth}
+                  max={todayLocal().slice(0, 7)}
+                  onChange={(e) => e.target.value && setAdvMonth(e.target.value)}
+                  title="Month to show and export"
+                  style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
+                />
+                <button
+                  className="btn btn-ghost btn-small"
+                  onClick={() => exportAllWorkersLedger(workers, workerAdvances, advMonth)}
+                >
+                  Export {monthLabel(advMonth)} (Excel)
                 </button>
                 <button className="btn btn-primary btn-small" onClick={openWorkerModal}>
                   + New Worker
@@ -566,7 +592,7 @@ export default function Expenses() {
                 <thead>
                   <tr>
                     <th>Worker</th>
-                    <th>Advances taken — {monthLabel()}</th>
+                    <th>Advances taken — {monthLabel(advMonth)}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -579,12 +605,13 @@ export default function Expenses() {
                     </tr>
                   )}
                   {workers.map((w) => {
+                    const monthAdvance = advancesByWorker.get(w.id) ?? 0;
                     return (
                       <tr key={w.id} onClick={() => setSelectedWorkerId(w.id)} style={{ cursor: 'pointer' }}>
                         <td className="row-name card-main">{w.name}</td>
-                        <td className="num card-amount" style={{ color: w.advancesThisMonth > 0 ? 'var(--warning)' : undefined }}>
+                        <td className="num card-amount" style={{ color: monthAdvance > 0 ? 'var(--warning)' : undefined }}>
                           <span className="mobile-label">Advances</span>
-                          {formatINR(w.advancesThisMonth)}
+                          {formatINR(monthAdvance)}
                         </td>
                         <td className="card-actions" style={{ textAlign: 'right' }}>
                           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -596,6 +623,15 @@ export default function Expenses() {
                               }}
                             >
                               Give advance
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-small"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                setSlipWorker(w);
+                              }}
+                            >
+                              Print slip
                             </button>
                             <button
                               className="btn btn-ghost btn-small"
@@ -665,7 +701,11 @@ export default function Expenses() {
       />
       <ExpenseModal />
       <WorkerModal />
-      <WorkerDetailModal worker={selectedWorker} onClose={() => setSelectedWorkerId(null)} />
+      <WorkerDetailModal worker={selectedWorker} month={advMonth} onClose={() => setSelectedWorkerId(null)} />
+      <SalarySlipModal
+        person={slipWorker ? { id: slipWorker.id, name: slipWorker.name, kind: 'worker' } : null}
+        onClose={() => setSlipWorker(null)}
+      />
     </>
   );
 }

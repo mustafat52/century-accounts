@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import Topbar from '../components/Topbar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmployeeModal from '../components/EmployeeModal';
+import SalarySlipModal from '../components/SalarySlipModal';
 import { useApp } from '../context/AppContext';
 import type { EmployeeProfile } from '../types';
 
@@ -15,6 +16,7 @@ export default function EmployeeControl() {
   const [isAddOpen, setAddOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<EmployeeProfile | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [slipTarget, setSlipTarget] = useState<EmployeeProfile | null>(null);
   const [error, setError] = useState('');
 
   if (currentUserRole !== 'owner') return <Navigate to="/" replace />;
@@ -109,6 +111,9 @@ export default function EmployeeControl() {
                         )}
                       </td>
                       <td className="card-actions">
+                        <button className="btn btn-ghost btn-small" onClick={() => setSlipTarget(emp)}>
+                          Print slip
+                        </button>{' '}
                         {!isOwnerRow && (
                           <button
                             className="btn btn-ghost btn-small"
@@ -136,6 +141,10 @@ export default function EmployeeControl() {
       </div>
 
       <EmployeeModal isOpen={isAddOpen} onClose={() => setAddOpen(false)} />
+      <SalarySlipModal
+        person={slipTarget ? { id: slipTarget.id, name: slipTarget.displayName, kind: 'employee' } : null}
+        onClose={() => setSlipTarget(null)}
+      />
 
       <ConfirmDialog
         open={deleteTarget !== null}

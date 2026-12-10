@@ -159,8 +159,16 @@ type WorkerLedgerRow = [string, number, string];
 
 const WORKER_HEADER_ROW: (string | number)[] = ['Date', 'Advance', 'Note'];
 
-function workerSheet(worker: Worker, advances: WorkerAdvance[]) {
-  const own = advances.filter((a) => a.workerId === worker.id).sort((a, b) => (a.date < b.date ? -1 : 1));
+// 'YYYY-MM' -> 'November 2026'
+function monthTitle(month: string): string {
+  return new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+}
+
+// When `month` ('YYYY-MM') is given, only that month's advances are listed
+// and totalled. Without it the sheet covers every advance (all time).
+function workerSheet(worker: Worker, advances: WorkerAdvance[], month?: string) {
+  const everyOwn = advances.filter((a) => a.workerId === worker.id).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const own = month ? everyOwn.filter((a) => a.date.slice(0, 7) === month) : everyOwn;
   const rows: WorkerLedgerRow[] = own.map((a) => [a.date, a.amount, a.note ?? '']);
   const totalAdvances = own.reduce((sum, a) => sum + a.amount, 0);
 
@@ -168,45 +176,60 @@ function workerSheet(worker: Worker, advances: WorkerAdvance[]) {
   const monthTotals = new Map<string, number>();
   own.forEach((a) => monthTotals.set(a.date.slice(0, 7), (monthTotals.get(a.date.slice(0, 7)) ?? 0) + a.amount));
 
-  const aoa: (WorkerLedgerRow | (string | number)[])[] = [
-    ['Worker', worker.name],
-    ['This Month — Advances taken', formatINR(worker.advancesThisMonth)],
-    [],
-    WORKER_HEADER_ROW,
-    ...rows,
-    [],
-    ['Total advances (all time)', totalAdvances, ''],
-    [],
-    ['Month-wise totals'],
-    ...Array.from(monthTotals.entries()).map(([month, total]) => [month, total]),
-  ];
+  const aoa: (WorkerLedgerRow | (string | number)[])[] = month
+    ? [
+        ['Worker', worker.name],
+        ['Month', monthTitle(month)],
+        [],
+        WORKER_HEADER_ROW,
+        ...rows,
+        [],
+        [`Total advances — ${monthTitle(month)}`, totalAdvances, ''],
+      ]
+    : [
+        ['Worker', worker.name],
+        ['This Month — Advances taken', formatINR(worker.advancesThisMonth)],
+        [],
+        WORKER_HEADER_ROW,
+        ...rows,
+        [],
+        ['Total advances (all time)', totalAdvances, ''],
+        [],
+        ['Month-wise totals'],
+        ...Array.from(monthTotals.entries()).map(([m, total]) => [m, total]),
+      ];
 
   return XLSX.utils.aoa_to_sheet(aoa);
 }
 
-export function exportWorkerLedger(worker: Worker, advances: WorkerAdvance[]) {
+export function exportWorkerLedger(worker: Worker, advances: WorkerAdvance[], month?: string) {
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, workerSheet(worker, advances), 'Advances');
-  XLSX.writeFile(wb, `${worker.name.replace(/\s+/g, '_')}_Advances.xlsx`);
+  XLSX.utils.book_append_sheet(wb, workerSheet(worker, advances, month), 'Advances');
+  XLSX.writeFile(wb, `${worker.name.replace(/\s+/g, '_')}_Advances${month ? `_${month}` : ''}.xlsx`);
 }
 
-export function exportAllWorkersLedger(workers: Worker[], advances: WorkerAdvance[]) {
+export function exportAllWorkersLedger(workers: Worker[], advances: WorkerAdvance[], month?: string) {
   const wb = XLSX.utils.book_new();
 
+  const inMonth = (a: WorkerAdvance) => !month || a.date.slice(0, 7) === month;
   const overview = workers.map((w) => ({
     Worker: w.name,
-    'Advances This Month': w.advancesThisMonth,
-    'Total Advances (all time)': advances.filter((a) => a.workerId === w.id).reduce((sum, a) => sum + a.amount, 0),
+    [month ? `Advances — ${monthTitle(month)}` : 'Advances This Month']: month
+      ? advances.filter((a) => a.workerId === w.id && inMonth(a)).reduce((sum, a) => sum + a.amount, 0)
+      : w.advancesThisMonth,
+    ...(month
+      ? {}
+      : { 'Total Advances (all time)': advances.filter((a) => a.workerId === w.id).reduce((sum, a) => sum + a.amount, 0) }),
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(overview), 'All Workers');
 
   const usedNames = new Set<string>(['All Workers']);
   workers.forEach((w) => {
     const sheetName = safeSheetName(w.name, usedNames);
-    XLSX.utils.book_append_sheet(wb, workerSheet(w, advances), sheetName);
+    XLSX.utils.book_append_sheet(wb, workerSheet(w, advances, month), sheetName);
   });
 
-  XLSX.writeFile(wb, 'Century_Glass_Art_All_Worker_Advances.xlsx');
+  XLSX.writeFile(wb, `Century_Glass_Art_All_Worker_Advances${month ? `_${month}` : ''}.xlsx`);
 }
 
 // ============================================================
